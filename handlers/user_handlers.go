@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -75,8 +76,17 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The Account exists now, so if this fails it can still log in.
+	body := map[string]string{"message": "User created successfully"}
+	if user, err := models.FindByUsername(username); err != nil {
+		log.Printf("Finding the new Account failed: %v", err)
+	} else if _, refresh, err := utils.NewLogin(user.Username, user.ID); err != nil {
+		log.Printf("NewLogin failed: %v", err)
+	} else {
+		body["refreshToken"] = refresh
+	}
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(map[string]string{"message": "User created successfully"})
+	json.NewEncoder(w).Encode(body)
 }
 
 var (
@@ -125,16 +135,17 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := utils.GenerateToken(user.Username, user.ID)
+	token, refresh, err := utils.NewLogin(user.Username, user.ID)
 	if err != nil {
 		http.Error(w, "Failed to generate token", http.StatusInternalServerError)
 		return
 	}
 
 	json.NewEncoder(w).Encode(map[string]string{
-		"message":     "Login successful!",
-		"accessToken": token,
-		"userId":      user.ID,
+		"message":      "Login successful!",
+		"accessToken":  token,
+		"refreshToken": refresh,
+		"userId":       user.ID,
 	})
 }
 
@@ -160,11 +171,52 @@ func AnonymousHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// LogoutHandler ends the log-in of the access token sent with it: its refresh
+// token gets no more of them. Without a valid one there is nothing to end.
 func LogoutHandler(w http.ResponseWriter, r *http.Request) {
+	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if claims, err := utils.ValidateToken(token); err == nil && utils.LoginID(claims) != "" {
+		if err := models.EndLogin(utils.LoginID(claims), utils.LoginLife); err != nil {
+			log.Printf("EndLogin failed: %v", err)
+			http.Error(w, "Failed to log out", http.StatusInternalServerError)
+			return
+		}
+	}
 
 	json.NewEncoder(w).Encode(map[string]string{
 		"message": "Logout successful!",
 	})
+}
+
+// RefreshTokenHandler gives the next access token of a log-in for its refresh
+// token, until the log-in is utils.LoginLife old or was logged out of.
+func RefreshTokenHandler(w http.ResponseWriter, r *http.Request) {
+	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	claims, err := utils.ValidateRefreshToken(token)
+	if err != nil {
+		http.Error(w, "Invalid or expired refresh token", http.StatusUnauthorized)
+		return
+	}
+	userID, _ := claims["userId"].(string)
+	isAccount, err := models.IsAccount(userID)
+	ended := false
+	if err == nil {
+		ended, err = models.LoginEnded(utils.LoginID(claims))
+	}
+	next := ""
+	if err == nil {
+		next, err = utils.NextToken(claims)
+	}
+	if err != nil {
+		log.Printf("Refreshing a token failed: %v", err)
+		http.Error(w, "Failed to refresh token", http.StatusInternalServerError)
+		return
+	}
+	if ended || !isAccount {
+		http.Error(w, "Log in again", http.StatusUnauthorized)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"accessToken": next, "userId": userID})
 }
 
 func ValidateHandler(w http.ResponseWriter, r *http.Request) {

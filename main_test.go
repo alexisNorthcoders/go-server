@@ -103,7 +103,7 @@ func TestAccountRoutes(t *testing.T) {
 		return n
 	}
 
-	for _, path := range []string{"/register", "/login"} {
+	for _, path := range []string{"/register", "/login", "/refresh-token"} {
 		for _, method := range []string{"GET", "OPTIONS", "PUT", "DELETE"} {
 			w := serve(method, path, "")
 			assert.Equal(t, http.StatusMethodNotAllowed, w.Code, method+" "+path)
@@ -115,6 +115,7 @@ func TestAccountRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusOK, serve("POST", "/register", `{"username":"alice","password":"password123"}`).Code)
 	assert.Equal(t, 1, accounts())
 	assert.Equal(t, http.StatusUnauthorized, serve("POST", "/login", `{"username":"nobody","password":"b"}`).Code)
+	assert.Equal(t, http.StatusUnauthorized, serve("POST", "/refresh-token", "").Code)
 }
 
 func TestBugReportRoutes(t *testing.T) {
