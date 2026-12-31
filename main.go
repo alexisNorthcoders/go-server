@@ -71,11 +71,12 @@ func listenAddr() string {
 	return ":8080"
 }
 
-// registerAccountRoutes adds /register and /login. Both take only POST; the mux
+// registerAccountRoutes adds /register, /login and /refresh-token. All take only POST; the mux
 // answers any other method with 405 and an Allow header.
 func registerAccountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /register", logRequest(handlers.RegisterHandler, "/register"))
 	mux.HandleFunc("POST /login", logRequest(handlers.LoginHandler, "/login"))
+	mux.HandleFunc("POST /refresh-token", logRequest(handlers.RefreshTokenHandler, "/refresh-token"))
 }
 
 // registerBugReportRoutes adds /bug-reports: anyone may send a report, and only

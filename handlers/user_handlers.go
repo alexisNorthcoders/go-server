@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -160,11 +162,66 @@ func AnonymousHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// LogoutHandler ends the log-in of the token sent with it: the token can't be
+// swapped for another. Without a valid one there is nothing to end.
 func LogoutHandler(w http.ResponseWriter, r *http.Request) {
+	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if claims, err := utils.ValidateToken(token); err == nil && utils.LoginID(claims) != "" {
+		if err := models.EndLogin(utils.LoginID(claims), utils.LoginLife); err != nil {
+			log.Printf("EndLogin failed: %v", err)
+			http.Error(w, "Failed to log out", http.StatusInternalServerError)
+			return
+		}
+	}
 
 	json.NewEncoder(w).Encode(map[string]string{
 		"message": "Logout successful!",
 	})
+}
+
+// RefreshTokenHandler swaps an Account's valid token for a new one, up to
+// utils.LoginLife after the log-in, unless it was logged out of.
+func RefreshTokenHandler(w http.ResponseWriter, r *http.Request) {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		http.Error(w, "No token provided", http.StatusUnauthorized)
+		return
+	}
+	claims, err := utils.ValidateToken(token)
+	if err != nil {
+		http.Error(w, "Invalid or expired token", http.StatusUnauthorized)
+		return
+	}
+	userID, _ := claims["userId"].(string)
+	isAccount, err := models.IsAccount(userID)
+	if err != nil {
+		log.Printf("IsAccount failed: %v", err)
+		http.Error(w, "Failed to refresh token", http.StatusInternalServerError)
+		return
+	}
+	if !isAccount {
+		http.Error(w, "Only Accounts stay logged in", http.StatusForbidden)
+		return
+	}
+	next, err := utils.RefreshToken(claims)
+	if errors.Is(err, utils.ErrLoginTooOld) {
+		http.Error(w, "Log in again", http.StatusUnauthorized)
+		return
+	}
+	ended := false
+	if err == nil {
+		ended, err = models.LoginEnded(utils.LoginID(claims))
+	}
+	if err != nil {
+		log.Printf("Refreshing a token failed: %v", err)
+		http.Error(w, "Failed to refresh token", http.StatusInternalServerError)
+		return
+	}
+	if ended {
+		http.Error(w, "Log in again", http.StatusUnauthorized)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"accessToken": next, "userId": userID})
 }
 
 func ValidateHandler(w http.ResponseWriter, r *http.Request) {

@@ -1,7 +1,7 @@
 openapi: 3.0.0
 info:
   title: Pi API
-  description: The endpoints go-server took over from the Raspberry Pi's old Node webserver, and the rounds Accounts play.
+  description: The endpoints go-server took over from the Raspberry Pi's old Node webserver, the rounds Accounts play, and staying logged in.
   version: 1.0.0
 servers:
   - url: http://raspberrypi.local:8080
@@ -249,6 +249,26 @@ paths:
         '400': { description: Missing URL }
         '403': { description: Not called from this machine }
         '500': { description: Failed to get last price }
+  /refresh-token:
+    post:
+      summary: Swap an Account's token for a new one
+      description: >
+        A token lasts an hour, and can be swapped while it's valid, up to 30
+        days after the log-in. POST /logout with the token ends that.
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: The new token. The old one still works until its hour is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken: { type: string }
+                  userId: { type: string }
+        '401': { description: "Missing, invalid or expired token, or its log-in is over: log in again" }
+        '403': { description: A Guest's token }
+        '500': { description: Failed to refresh token }
   /rounds:
     post:
       summary: Store a finished round

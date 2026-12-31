@@ -100,6 +100,9 @@ func InitDB() error {
 	if err := createRoundsTables(); err != nil {
 		return err
 	}
+	if err := createEndedLoginsTable(); err != nil {
+		return err
+	}
 	if err := createPiTables(); err != nil {
 		return err
 	}

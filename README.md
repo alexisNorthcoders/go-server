@@ -119,7 +119,7 @@ Generates a token for an anonymous user.
 
 ### `POST /logout`
 
-Stub endpoint to simulate user logout.
+Ends the log-in: the token sent in `Authorization: Bearer <token>` can't be swapped at `/refresh-token` any more, nor can any other token of the same log-in. A token itself can't be taken back, so it still works until its hour is up. Without a valid token there's nothing to end, and the answer is the same.
 
 **Response:**
 
@@ -128,6 +128,29 @@ Stub endpoint to simulate user logout.
   "message": "Logout successful!"
 }
 ```
+
+---
+
+### `POST /refresh-token`
+
+Swaps an Account's token for a new one. A token lasts an hour, so a client that stays open swaps it now and then, for up to 30 days after the log-in. The old token still works until its own hour is up.
+
+**Headers:**
+
+```
+Authorization: Bearer <your_token>
+```
+
+**Response:**
+
+```json
+{
+  "accessToken": "jwt_token",
+  "userId": "user_id"
+}
+```
+
+**Responses:** `200`, `401` the token is missing, invalid or expired, its log-in was more than 30 days ago or was logged out of, or it's from before this endpoint existed: log in again. `403` a Guest's token.
 
 ---
 
