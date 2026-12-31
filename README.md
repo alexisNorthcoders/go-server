@@ -273,6 +273,26 @@ What the logged-in Account has played, from the rounds the game server reported.
 
 ---
 
+### `GET /achievements`
+
+Every achievement, in the order to show them, with the logged-in Account's progress. Without a token, or with a Guest's, it's the same list with no progress.
+
+```json
+[
+  { "id": "first-round", "name": "Out of the Egg", "description": "Finish a round", "progress": 1, "goal": 1, "earnedAt": "2026-12-31T10:00:42.123Z" },
+  { "id": "rounds-10", "name": "Regular", "description": "Play 10 rounds", "progress": 7, "goal": 10 }
+]
+```
+
+- `earnedAt` is when the round that earned it ended. It's left out until then.
+- They're granted from the rounds the game server reports, in the same transaction that stores the round, and each only once. Rounds stored before achievements existed count too: go-server grants what they earned when it starts.
+- A round with only one player in it counts for nothing. Leaving a round alive is a loss, and nothing else about that round counts.
+- The list is one table in code: `models/achievements.go`. An `id` never changes.
+
+**Responses:** `200`, `401` a token that is invalid or has expired.
+
+---
+
 ### `POST /bug-reports`
 
 Stores a bug report from the game. Open to everyone; with a valid Account token the Account is stored too. A Guest, missing or expired token never refuses a report.

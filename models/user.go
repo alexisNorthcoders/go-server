@@ -100,6 +100,12 @@ func InitDB() error {
 	if err := createRoundsTables(); err != nil {
 		return err
 	}
+	if err := createAchievementsTable(); err != nil {
+		return err
+	}
+	if err := grantStoredAchievements(); err != nil {
+		return err
+	}
 	if err := createPiTables(); err != nil {
 		return err
 	}

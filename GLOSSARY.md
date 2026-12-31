@@ -9,6 +9,7 @@ Accounts, scores and ratings for the games. The multiplayer server reports match
 **Ranked match**: a multiplayer match whose result changes Ratings.
 **Round**: one game from the first move to the last, as the multiplayer server reports it: who played, and how it went for each.
 **Record**: how many Rounds an Account has won, lost and drawn, in total and against each bot.
+**Achievement**: something an Account earns once by playing, such as beating a bot. Granted here, from its Rounds; never by a client.
 **Rating**: an Account's Glicko-2 skill estimate, 1500 by default. Each Ranked match is its own rating period.
 **Provisional**: a Rating based on fewer than 5 Ranked matches.
 **Stand-in**: a bot that plays a Ranked match in place of a human. It has a fixed Rating that is never stored or changed; it only serves as the opponent's rating in the calculation.

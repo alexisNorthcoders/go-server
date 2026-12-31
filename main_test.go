@@ -144,13 +144,20 @@ func TestBugReportRoutes(t *testing.T) {
 
 func TestRoundRoutes(t *testing.T) {
 	t.Setenv("BOT_RESULTS_SECRET", "")
+	wd, _ := os.Getwd()
+	assert.NoError(t, os.Chdir(t.TempDir()))
+	defer os.Chdir(wd)
+	assert.NoError(t, models.InitDB())
+	defer models.DB.Close()
 	mux := http.NewServeMux()
 	registerRoundRoutes(mux)
 	for request, status := range map[string]int{
-		"POST /rounds":    http.StatusUnauthorized,
-		"GET /rounds":     http.StatusMethodNotAllowed,
-		"GET /my-record":  http.StatusUnauthorized,
-		"POST /my-record": http.StatusMethodNotAllowed,
+		"POST /rounds":       http.StatusUnauthorized,
+		"GET /rounds":        http.StatusMethodNotAllowed,
+		"GET /my-record":     http.StatusUnauthorized,
+		"POST /my-record":    http.StatusMethodNotAllowed,
+		"GET /achievements":  http.StatusOK,
+		"POST /achievements": http.StatusMethodNotAllowed,
 	} {
 		method, path, _ := strings.Cut(request, " ")
 		w := httptest.NewRecorder()

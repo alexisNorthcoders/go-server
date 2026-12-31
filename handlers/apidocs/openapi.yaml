@@ -305,6 +305,29 @@ paths:
         '401': { description: "Missing, invalid or expired token" }
         '403': { description: A Guest's token }
         '500': { description: Failed to get record }
+  /achievements:
+    get:
+      summary: Every achievement, with the logged-in Account's progress
+      description: Without a token, or with a Guest's, the same list with no progress.
+      security: [{ bearer: [] }, {}]
+      responses:
+        '200':
+          description: In the order to show them
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, example: rounds-10 }
+                    name: { type: string, example: Regular }
+                    description: { type: string, example: Play 10 rounds }
+                    progress: { type: integer, description: Never above goal, example: 7 }
+                    goal: { type: integer, example: 10 }
+                    earnedAt: { type: string, format: date-time, description: When the round that earned it ended; left out until then }
+        '401': { description: Invalid or expired token }
+        '500': { description: Failed to get achievements }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
