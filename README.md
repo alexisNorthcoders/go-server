@@ -209,6 +209,70 @@ Public. Returns each bot's record against humans, per mode. Bots and modes with 
 
 ---
 
+### `POST /rounds`
+
+Stores a finished round and who played it. Called by the game server (snake-colyseus), never by a player, with the same `BOT_RESULTS_SECRET` as `/bot-results`. It's what an Account's record is counted from.
+
+**Headers:**
+
+```
+Authorization: Bearer <BOT_RESULTS_SECRET>
+```
+
+**Request Body:**
+
+```json
+{
+  "roundId": "unique-per-round",
+  "startedAt": "2026-12-31T10:00:00.123Z",
+  "mode": "timed",
+  "speed": 8,
+  "kind": "bot",
+  "durationMs": 42000,
+  "players": [
+    { "accountId": "user_id", "result": "win", "place": 1, "score": 30, "length": 5, "food": 4 },
+    { "botId": "rookie", "result": "loss", "place": 2, "score": 10, "length": 3, "food": 2, "death": "self" }
+  ]
+}
+```
+
+- `roundId`: up to 100 characters. A round sent twice is stored once, and the second report still succeeds.
+- `startedAt`: when play began, in RFC 3339.
+- `mode`: `timed` or `endless`. `speed`: ticks per second.
+- `kind`: `public`, `bot` (a private match against a bot) or `ranked`.
+- `players`: 1 to 16. Each has an `accountId`, a `botId`, or neither for a Guest. At least one is an Account, and an Account is in a round only once.
+- `result`: `win`, `loss` or `draw`, from that player's side. `place`: 1 is the best.
+- `score` can be below 0 (a snake that starved). `length` is at least 1. `food` is how many pieces it ate.
+- `death`: `self`, `body`, `head-on`, `starved` or `left`; left out when the snake was alive at the end.
+
+**Responses:** `200` recorded, `400` bad body or an unknown Account, `401` wrong, missing or unconfigured secret.
+
+---
+
+### `GET /my-record`
+
+What the logged-in Account has played, from the rounds the game server reported. Needs the Account's token.
+
+```json
+{
+  "played": 4,
+  "won": 2,
+  "lost": 1,
+  "drawn": 1,
+  "bestScore": 90,
+  "longestSnake": 12,
+  "bots": {
+    "rookie": { "played": 2, "won": 1, "lost": 1, "drawn": 0 }
+  }
+}
+```
+
+`bots` counts every round with that bot in it, whatever its kind; bots the Account never met are absent.
+
+**Responses:** `200`, `401` missing, invalid or expired token, `403` a Guest's token.
+
+---
+
 ### `POST /bug-reports`
 
 Stores a bug report from the game. Open to everyone; with a valid Account token the Account is stored too. A Guest, missing or expired token never refuses a report.

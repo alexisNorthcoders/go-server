@@ -7,6 +7,8 @@ Accounts, scores and ratings for the games. The multiplayer server reports match
 **Account**: a registered user (a row in `users`). Only Accounts have a Rating.
 **Guest**: someone playing with an anonymous token. Their token carries the username `"anonymous"`, but the reliable test is that the `userId` is not a registered user.
 **Ranked match**: a multiplayer match whose result changes Ratings.
+**Round**: one game from the first move to the last, as the multiplayer server reports it: who played, and how it went for each.
+**Record**: how many Rounds an Account has won, lost and drawn, in total and against each bot.
 **Rating**: an Account's Glicko-2 skill estimate, 1500 by default. Each Ranked match is its own rating period.
 **Provisional**: a Rating based on fewer than 5 Ranked matches.
 **Stand-in**: a bot that plays a Ranked match in place of a human. It has a fixed Rating that is never stored or changed; it only serves as the opponent's rating in the calculation.

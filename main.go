@@ -23,11 +23,12 @@ func main() {
 	defer models.DB.Close()
 
 	if !handlers.BotResultsSecretConfigured() {
-		log.Println("BOT_RESULTS_SECRET is not set: POST /bot-results will refuse every report")
+		log.Println("BOT_RESULTS_SECRET is not set: POST /bot-results, /ranked-results and /rounds will refuse every report")
 	}
 
 	registerAccountRoutes(http.DefaultServeMux)
 	registerBugReportRoutes(http.DefaultServeMux)
+	registerRoundRoutes(http.DefaultServeMux)
 	http.HandleFunc("/anonymous", logRequest(handlers.AnonymousHandler, "/anonymous"))
 	http.HandleFunc("/logout", logRequest(handlers.LogoutHandler, "/logout"))
 	http.HandleFunc("/verify-token", logRequest(handlers.ValidateHandler, "/verify-token"))
@@ -82,6 +83,12 @@ func registerAccountRoutes(mux *http.ServeMux) {
 func registerBugReportRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /bug-reports", logRequest(handlers.PostBugReportHandler, "/bug-reports"))
 	mux.HandleFunc("GET /bug-reports", logRequest(handlers.LocalOnly(handlers.BugReportsHandler), "/bug-reports"))
+}
+
+// registerRoundRoutes adds /rounds, for the game server, and /my-record.
+func registerRoundRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /rounds", logRequest(handlers.PostRoundHandler, "/rounds"))
+	mux.HandleFunc("GET /my-record", logRequest(handlers.MyRecordHandler, "/my-record"))
 }
 
 // registerPiRoutes adds the endpoints taken over from the Raspberry Pi's old

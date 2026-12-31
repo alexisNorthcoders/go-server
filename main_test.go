@@ -142,6 +142,23 @@ func TestBugReportRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusMethodNotAllowed, serve("DELETE", "127.0.0.1:1234").Code)
 }
 
+func TestRoundRoutes(t *testing.T) {
+	t.Setenv("BOT_RESULTS_SECRET", "")
+	mux := http.NewServeMux()
+	registerRoundRoutes(mux)
+	for request, status := range map[string]int{
+		"POST /rounds":    http.StatusUnauthorized,
+		"GET /rounds":     http.StatusMethodNotAllowed,
+		"GET /my-record":  http.StatusUnauthorized,
+		"POST /my-record": http.StatusMethodNotAllowed,
+	} {
+		method, path, _ := strings.Cut(request, " ")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		assert.Equal(t, status, w.Code, request)
+	}
+}
+
 func TestListenAddr(t *testing.T) {
 	t.Setenv("GO_SERVER_PORT", "")
 	assert.Equal(t, ":8080", listenAddr())
