@@ -81,7 +81,8 @@ func createRoundsTables() error {
 	return nil
 }
 
-// AddRound stores a round with its players. A round whose ID is already stored
+// AddRound stores a round with its players, and grants its Accounts the
+// achievements it earns them. A round whose ID is already stored
 // is ignored, and that is not an error. It returns ErrUnknownAccount, storing
 // nothing, when a player's AccountID is no Account.
 func AddRound(r Round) error {
@@ -123,6 +124,13 @@ func AddRound(r Round) error {
 		)
 		if err != nil {
 			return err
+		}
+	}
+	for _, p := range r.Players {
+		if p.AccountID != "" {
+			if err := grantAchievements(tx, p.AccountID); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()
