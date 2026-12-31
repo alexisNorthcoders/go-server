@@ -54,6 +54,14 @@ func TestAppearancePutInvalidReturns400AndSavesNothing(t *testing.T) {
 		`{"head":"#12345"}`,
 		`{"head":"#gggggg"}`,
 		`{"head":"#8fd14f","skin":"#8fd14f"}`,
+		`{"skin":""}`,
+		`{"skin":"Hoard"}`,
+		`{"skin":"hoard wyrm"}`,
+		`{"skin":"-hoard"}`,
+		`{"skin":"hoard_wyrm"}`,
+		`{"skin":"abcdefghijklmnopqrstuvwxyz0123456"}`,
+		`{"skin":5}`,
+		`{"tail":"hoard"}`,
 		`{"head":5}`,
 		`not json`,
 		`null`,
@@ -62,6 +70,22 @@ func TestAppearancePutInvalidReturns400AndSavesNothing(t *testing.T) {
 		uid := newAppearanceUser()
 		assert.Equal(t, http.StatusBadRequest, appearanceReq(t, "PUT", uid, body).Code, body)
 		assert.Equal(t, http.StatusNotFound, appearanceReq(t, "GET", uid, "").Code, body)
+	}
+}
+
+func TestAppearanceStoresSkinWithColours(t *testing.T) {
+	uid := newAppearanceUser()
+	doc := `{"head":"#8fd14f","body":"#d400c8","eyes":"#e8dcc0","skin":"hoard"}`
+	assert.Equal(t, http.StatusOK, appearanceReq(t, "PUT", uid, doc).Code)
+	assert.JSONEq(t, doc, appearanceReq(t, "GET", uid, "").Body.String())
+}
+
+func TestAppearanceAcceptsUnknownSkinIDs(t *testing.T) {
+	for _, skin := range []string{"moss", "torch", "my-skin-2", "9lives", "abcdefghijklmnopqrstuvwxyz012345"} {
+		uid := newAppearanceUser()
+		doc := `{"skin":"` + skin + `"}`
+		assert.Equal(t, http.StatusOK, appearanceReq(t, "PUT", uid, doc).Code, skin)
+		assert.JSONEq(t, doc, appearanceReq(t, "GET", uid, "").Body.String(), skin)
 	}
 }
 
