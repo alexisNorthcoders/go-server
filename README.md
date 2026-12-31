@@ -59,7 +59,8 @@ Registers a new user.
 
 ```json
 {
-  "message": "User created successfully"
+  "message": "User created successfully",
+  "refreshToken": "jwt_token"
 }
 ```
 
@@ -76,7 +77,7 @@ Registers a new user.
 
 ### `POST /login`
 
-Authenticates a user and returns a JWT token.
+Authenticates a user and returns an access token, which lasts an hour, and a refresh token, which gets new ones from [`/refresh-token`](#post-refresh-token) for 30 days.
 
 **Request Body:**
 
@@ -93,6 +94,7 @@ Authenticates a user and returns a JWT token.
 {
   "message": "Login successful!",
   "accessToken": "jwt_token",
+  "refreshToken": "jwt_token",
   "userId": "user_id"
 }
 ```
@@ -119,7 +121,7 @@ Generates a token for an anonymous user.
 
 ### `POST /logout`
 
-Ends the log-in: the token sent in `Authorization: Bearer <token>` can't be swapped at `/refresh-token` any more, nor can any other token of the same log-in. A token itself can't be taken back, so it still works until its hour is up. Without a valid token there's nothing to end, and the answer is the same.
+Ends the log-in of the access token sent in `Authorization: Bearer <token>`: its refresh token is refused from then on. An access token can't be taken back, so it still works until its hour is up. Without a valid one there's nothing to end, and the answer is the same: a client whose access token has run out gets a new one first.
 
 **Response:**
 
@@ -133,12 +135,12 @@ Ends the log-in: the token sent in `Authorization: Bearer <token>` can't be swap
 
 ### `POST /refresh-token`
 
-Swaps an Account's token for a new one. A token lasts an hour, so a client that stays open swaps it now and then, for up to 30 days after the log-in. The old token still works until its own hour is up.
+Gives an Account a new access token for its refresh token. An access token lasts an hour; the refresh token that `/login` and `/register` return is good for 30 days from then, also after the client was closed. It can be used again and again, and works here only: every other endpoint refuses it, and this one takes nothing else.
 
 **Headers:**
 
 ```
-Authorization: Bearer <your_token>
+Authorization: Bearer <your_refresh_token>
 ```
 
 **Response:**
@@ -150,7 +152,7 @@ Authorization: Bearer <your_token>
 }
 ```
 
-**Responses:** `200`, `401` the token is missing, invalid or expired, its log-in was more than 30 days ago or was logged out of, or it's from before this endpoint existed: log in again. `403` a Guest's token.
+**Responses:** `200`, `401` anything but a valid refresh token, its log-in was more than 30 days ago, or it was logged out of: log in again.
 
 ---
 

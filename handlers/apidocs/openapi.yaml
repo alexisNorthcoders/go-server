@@ -251,14 +251,14 @@ paths:
         '500': { description: Failed to get last price }
   /refresh-token:
     post:
-      summary: Swap an Account's token for a new one
+      summary: Get a new access token with a refresh token
       description: >
-        A token lasts an hour, and can be swapped while it's valid, up to 30
-        days after the log-in. POST /logout with the token ends that.
+        The bearer token is the refreshToken from /login or /register, good for
+        30 days and here only. POST /logout with the access token ends it.
       security: [{ bearer: [] }]
       responses:
         '200':
-          description: The new token. The old one still works until its hour is up.
+          description: An access token that lasts an hour
           content:
             application/json:
               schema:
@@ -266,8 +266,7 @@ paths:
                 properties:
                   accessToken: { type: string }
                   userId: { type: string }
-        '401': { description: "Missing, invalid or expired token, or its log-in is over: log in again" }
-        '403': { description: A Guest's token }
+        '401': { description: "Not a valid refresh token, or its log-in is over: log in again" }
         '500': { description: Failed to refresh token }
   /rounds:
     post:

@@ -18,8 +18,8 @@ import (
 // TestMain or a test sets another.
 var signingKey = []byte(os.Getenv("DATABASE_SECRET"))
 
-func postWithToken(handler http.HandlerFunc, token string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest("POST", "/", nil)
+func withToken(handler http.HandlerFunc, method, token string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, "/", nil)
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -28,107 +28,138 @@ func postWithToken(handler http.HandlerFunc, token string) *httptest.ResponseRec
 	return w
 }
 
-// refresh swaps a token, and returns the new one if there is one.
+// refresh trades a refresh token, and returns the access token if there is one.
 func refresh(token string) (int, string) {
-	w := postWithToken(RefreshTokenHandler, token)
-	var body struct{ AccessToken, UserID string }
+	w := withToken(RefreshTokenHandler, "POST", token)
+	var body struct{ AccessToken string }
 	json.Unmarshal(w.Body.Bytes(), &body)
 	return w.Code, body.AccessToken
+}
+
+// claimsOf reads a token of either kind, valid or not.
+func claimsOf(t *testing.T, token string) jwt.MapClaims {
+	t.Helper()
+	claims := jwt.MapClaims{}
+	_, _, err := jwt.NewParser().ParseUnverified(token, claims)
+	assert.NoError(t, err)
+	return claims
 }
 
 // withClaims signs a token again with other claims; a nil one is left out.
 func withClaims(t *testing.T, token string, over map[string]any) string {
 	t.Helper()
-	claims, err := utils.ValidateToken(token)
-	assert.NoError(t, err)
-	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims(withFields(claims, over))).SignedString(signingKey)
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims(withFields(claimsOf(t, token), over))).SignedString(signingKey)
 	assert.NoError(t, err)
 	return signed
 }
 
-func TestRefreshGivesANewHourToTheSameLogin(t *testing.T) {
-	freshDB(t)
-	id, token := newAccount(t, "alice")
-	// 50 minutes into its hour.
-	soon := time.Now().Add(10 * time.Minute).Unix()
-	status, next := refresh(withClaims(t, token, map[string]any{"exp": soon}))
-	assert.Equal(t, http.StatusOK, status)
-
-	before, _ := utils.ValidateToken(token)
-	after, err := utils.ValidateToken(next)
+// newLogin registers a player and logs in: its id, access and refresh token.
+func newLogin(t *testing.T, name string) (id, access, refreshToken string) {
+	t.Helper()
+	id, _ = newAccount(t, name)
+	access, refreshToken, err := utils.NewLogin(name, id)
 	assert.NoError(t, err)
-	assert.Equal(t, id, after["userId"])
-	assert.Equal(t, before["user"], after["user"])
-	assert.Equal(t, before["loginAt"], after["loginAt"], "swapping doesn't start the 30 days again")
-	assert.InDelta(t, time.Now().Add(time.Hour).Unix(), after["exp"], 5)
+	return id, access, refreshToken
+}
 
-	w := postWithToken(ValidateHandler, next)
+func TestLoginAndRegisterGiveARefreshToken(t *testing.T) {
+	freshDB(t)
+	var registered, loggedIn map[string]string
+	w := register("alice", "password123")
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), `"kind":"account"`)
-	status, _ = refresh(next)
-	assert.Equal(t, http.StatusOK, status)
-}
+	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &registered))
+	w = login("alice", "password123")
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &loggedIn))
+	assert.Equal(t, "Login successful!", loggedIn["message"])
 
-func TestRefreshRefusesATokenThatRanOut(t *testing.T) {
-	freshDB(t)
-	_, token := newAccount(t, "alice")
-	status, next := refresh(withClaims(t, token, map[string]any{"exp": time.Now().Add(-time.Minute).Unix()}))
-	assert.Equal(t, http.StatusUnauthorized, status)
-	assert.Empty(t, next)
-}
-
-func TestRefreshEndsThirtyDaysAfterTheLogin(t *testing.T) {
-	freshDB(t)
-	_, token := newAccount(t, "alice")
-	daysAgo := func(days int, more time.Duration) string {
-		return withClaims(t, token, map[string]any{"loginAt": time.Now().AddDate(0, 0, -days).Add(-more).Unix()})
+	for _, token := range []string{registered["refreshToken"], loggedIn["refreshToken"]} {
+		assert.InDelta(t, time.Now().Add(30*24*time.Hour).Unix(), claimsOf(t, token)["exp"], 5)
+		status, access := refresh(token)
+		assert.Equal(t, http.StatusOK, status)
+		assert.Equal(t, loggedIn["userId"], claimsOf(t, access)["userId"])
 	}
-	status, _ := refresh(daysAgo(29, 23*time.Hour))
-	assert.Equal(t, http.StatusOK, status)
-	status, next := refresh(daysAgo(30, time.Hour))
-	assert.Equal(t, http.StatusUnauthorized, status)
-	assert.Empty(t, next)
 }
 
-func TestRefreshRefusesEverythingElse(t *testing.T) {
+func TestRefreshGivesAnAccessTokenForAnHour(t *testing.T) {
 	freshDB(t)
-	_, token := newAccount(t, "alice")
+	id, _, token := newLogin(t, "alice")
+	for range 2 { // It can be used again and again.
+		status, access := refresh(token)
+		assert.Equal(t, http.StatusOK, status)
+		claims, err := utils.ValidateToken(access)
+		assert.NoError(t, err)
+		assert.Equal(t, id, claims["userId"])
+		assert.Equal(t, map[string]any{"username": "alice"}, claims["user"])
+		assert.InDelta(t, time.Now().Add(time.Hour).Unix(), claims["exp"], 5)
+		assert.Contains(t, withToken(ValidateHandler, "POST", access).Body.String(), `"kind":"account"`)
+		assert.Equal(t, http.StatusOK, withToken(MyRecordHandler, "GET", access).Code)
+	}
+}
+
+func TestRefreshRefusesALoginThatIsOver(t *testing.T) {
+	freshDB(t)
+	_, _, token := newLogin(t, "alice")
+	status, access := refresh(withClaims(t, token, map[string]any{"exp": time.Now().Add(-time.Minute).Unix()}))
+	assert.Equal(t, http.StatusUnauthorized, status)
+	assert.Empty(t, access)
+}
+
+func TestRefreshTakesOnlyARefreshToken(t *testing.T) {
+	freshDB(t)
+	_, access, token := newLogin(t, "alice")
 	guest, _ := utils.GenerateToken("anonymous", "guest-id")
-	for name, c := range map[string]struct {
-		token  string
-		status int
-	}{
-		"none":                {"", http.StatusUnauthorized},
-		"nonsense":            {"nonsense", http.StatusUnauthorized},
-		"Guest":               {guest, http.StatusForbidden},
-		"from before loginAt": {withClaims(t, token, map[string]any{"loginAt": nil, "loginId": nil}), http.StatusUnauthorized},
-		"no loginId":          {withClaims(t, token, map[string]any{"loginId": nil}), http.StatusUnauthorized},
+	for name, bad := range map[string]string{
+		"none":            "",
+		"nonsense":        "nonsense",
+		"access token":    access,
+		"Guest's token":   guest,
+		"another use":     withClaims(t, token, map[string]any{"use": "other"}),
+		"no log-in":       withClaims(t, token, map[string]any{"loginId": nil}),
+		"unknown Account": withClaims(t, token, map[string]any{"userId": "nobody"}),
 	} {
-		status, next := refresh(c.token)
-		assert.Equal(t, c.status, status, name)
+		status, next := refresh(bad)
+		assert.Equal(t, http.StatusUnauthorized, status, name)
 		assert.Empty(t, next, name)
 	}
 }
 
+func TestRefreshTokenIsRefusedEverywhereElse(t *testing.T) {
+	freshDB(t)
+	t.Setenv("BOT_RESULTS_SECRET", botSecret)
+	id, _, token := newLogin(t, "alice")
+	assert.Equal(t, http.StatusUnauthorized, withToken(MyRecordHandler, "GET", token).Code)
+	assert.Equal(t, http.StatusUnauthorized, withToken(AppearanceHandler, "GET", token).Code)
+	assert.Equal(t, http.StatusUnauthorized, withToken(AppearanceHandler, "PUT", token).Code)
+	assert.Equal(t, http.StatusUnauthorized, withToken(ValidateHandler, "POST", token).Code)
+	assert.Equal(t, http.StatusUnauthorized, withToken(AddScoreHandler, "POST", token).Code)
+	round := roundBody([]map[string]any{roundPlayer(map[string]any{"accountId": id, "place": 1})}, nil)
+	assert.Equal(t, http.StatusUnauthorized, reportRound(round, token).Code)
+
+	// Nor does it log out.
+	assert.Equal(t, http.StatusOK, withToken(LogoutHandler, "POST", token).Code)
+	status, _ := refresh(token)
+	assert.Equal(t, http.StatusOK, status)
+}
+
 func TestLogoutEndsTheLoginAndOnlyThat(t *testing.T) {
 	freshDB(t)
-	id, token := newAccount(t, "alice")
-	other, _ := utils.GenerateToken("alice", id)
-	_, next := refresh(token)
+	id, _, token := newLogin(t, "alice")
+	_, other, err := utils.NewLogin("alice", id)
+	assert.NoError(t, err)
+	_, access := refresh(token)
 
-	w := postWithToken(LogoutHandler, next)
+	w := withToken(LogoutHandler, "POST", access)
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, `{"message":"Logout successful!"}`, w.Body.String())
-	for _, ended := range []string{token, next} {
-		status, _ := refresh(ended)
-		assert.Equal(t, http.StatusUnauthorized, status)
-	}
-	status, _ := refresh(other)
+	status, _ := refresh(token)
+	assert.Equal(t, http.StatusUnauthorized, status)
+	status, _ = refresh(other)
 	assert.Equal(t, http.StatusOK, status, "the same Account's other log-in goes on")
 
 	// As before, it needs no token, nor a valid one.
-	for _, any := range []string{"", "nonsense", next} {
-		assert.Equal(t, http.StatusOK, postWithToken(LogoutHandler, any).Code)
+	for _, any := range []string{"", "nonsense", access} {
+		assert.Equal(t, http.StatusOK, withToken(LogoutHandler, "POST", any).Code)
 	}
 	assert.Equal(t, 1, rowCount(t, "ended_logins"))
 }

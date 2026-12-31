@@ -143,7 +143,7 @@ func TestRegisterStoresTrimmedUsername(t *testing.T) {
 	username := uniqueName("trim")
 	response := register("  "+username+"\t ", "password123")
 	assert.Equal(t, http.StatusOK, response.Code)
-	assert.JSONEq(t, `{"message":"User created successfully"}`, response.Body.String())
+	assert.Contains(t, response.Body.String(), `"message":"User created successfully"`)
 
 	user, err := models.FindByUsername(username)
 	assert.NoError(t, err)
