@@ -1,7 +1,7 @@
 openapi: 3.0.0
 info:
   title: Pi API
-  description: The endpoints go-server took over from the Raspberry Pi's old Node webserver.
+  description: The endpoints go-server took over from the Raspberry Pi's old Node webserver, and the rounds Accounts play.
   version: 1.0.0
 servers:
   - url: http://raspberrypi.local:8080
@@ -249,8 +249,86 @@ paths:
         '400': { description: Missing URL }
         '403': { description: Not called from this machine }
         '500': { description: Failed to get last price }
+  /rounds:
+    post:
+      summary: Store a finished round
+      description: >
+        Called by the game server only, with the BOT_RESULTS_SECRET the two
+        servers share as the bearer token. A roundId sent twice is stored once.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roundId, startedAt, mode, speed, kind, durationMs, players]
+              properties:
+                roundId: { type: string, maxLength: 100, example: "aB3xY9kLm:1" }
+                startedAt: { type: string, format: date-time }
+                mode: { type: string, enum: [timed, endless] }
+                speed: { type: integer, description: Ticks per second, example: 8 }
+                kind: { type: string, enum: [public, bot, ranked] }
+                durationMs: { type: integer, example: 42000 }
+                players:
+                  type: array
+                  minItems: 1
+                  maxItems: 16
+                  items:
+                    $ref: '#/components/schemas/RoundPlayer'
+      responses:
+        '200': { description: Recorded, or already stored }
+        '400': { description: Bad body or an unknown Account }
+        '401': { description: "Wrong, missing or unconfigured secret" }
+        '500': { description: Failed to record round }
+  /my-record:
+    get:
+      summary: What the logged-in Account has played
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: Totals over every round, and against each bot it met
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Tally'
+                  - type: object
+                    properties:
+                      bestScore: { type: integer }
+                      longestSnake: { type: integer }
+                      bots:
+                        type: object
+                        description: By bot id
+                        additionalProperties:
+                          $ref: '#/components/schemas/Tally'
+        '401': { description: "Missing, invalid or expired token" }
+        '403': { description: A Guest's token }
+        '500': { description: Failed to get record }
 components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
   schemas:
+    RoundPlayer:
+      type: object
+      description: An Account (accountId), a bot (botId), or a Guest (neither). At least one player is an Account.
+      required: [result, place, score, length, food]
+      properties:
+        accountId: { type: string }
+        botId: { type: string, example: rookie }
+        result: { type: string, enum: [win, loss, draw] }
+        place: { type: integer, minimum: 1 }
+        score: { type: integer, description: Below 0 when the snake starved }
+        length: { type: integer, minimum: 1 }
+        food: { type: integer, minimum: 0 }
+        death: { type: string, enum: [self, body, head-on, starved, left], description: Left out when alive at the end }
+    Tally:
+      type: object
+      properties:
+        played: { type: integer }
+        won: { type: integer }
+        lost: { type: integer }
+        drawn: { type: integer }
     Sample:
       type: object
       description: One reading. Rates are averages since the previous reading; unknown values are null.
