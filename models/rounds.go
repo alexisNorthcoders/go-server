@@ -9,12 +9,14 @@ const (
 	RoundPublic RoundKind = "public"
 	RoundBot    RoundKind = "bot"
 	RoundRanked RoundKind = "ranked"
+	// RoundCampaign is a campaign game, which may have one player in it.
+	RoundCampaign RoundKind = "campaign"
 )
 
 // ParseRoundKind returns the RoundKind named by s, and false if s is not known.
 func ParseRoundKind(s string) (RoundKind, bool) {
 	switch k := RoundKind(s); k {
-	case RoundPublic, RoundBot, RoundRanked:
+	case RoundPublic, RoundBot, RoundRanked, RoundCampaign:
 		return k, true
 	}
 	return "", false
@@ -43,7 +45,10 @@ type Round struct {
 	Speed      int
 	Kind       RoundKind
 	DurationMs int64
-	Players    []RoundPlayer
+	// Game and Stars are a campaign Round's: which game it was, and the stars won.
+	Game    string
+	Stars   int
+	Players []RoundPlayer
 }
 
 func createRoundsTables() error {
@@ -82,7 +87,7 @@ func createRoundsTables() error {
 }
 
 // AddRound stores a round with its players, and grants its Accounts the
-// achievements it earns them. A round whose ID is already stored
+// achievements it earns them, and a campaign round's stars. A round whose ID is already stored
 // is ignored, and that is not an error. It returns ErrUnknownAccount, storing
 // nothing, when a player's AccountID is no Account.
 func AddRound(r Round) error {
@@ -126,8 +131,16 @@ func AddRound(r Round) error {
 			return err
 		}
 	}
+	if r.Kind == RoundCampaign {
+		if _, err := tx.Exec("INSERT INTO campaign_rounds (round_id, game_id, stars) VALUES (?, ?, ?)", r.ID, r.Game, r.Stars); err != nil {
+			return err
+		}
+	}
 	for _, p := range r.Players {
 		if p.AccountID != "" {
+			if err := addStars(tx, p.AccountID, r.Game, r.Stars, false); err != nil {
+				return err
+			}
 			if err := grantAchievements(tx, p.AccountID); err != nil {
 				return err
 			}
@@ -144,7 +157,8 @@ type Tally struct {
 	Drawn  int `json:"drawn"`
 }
 
-// AccountRecord is what an Account has played, in every mode and kind of round.
+// AccountRecord is what an Account has played, in every mode and kind of round,
+// except campaign games played alone: there was nobody to win against.
 type AccountRecord struct {
 	Tally
 	BestScore    int `json:"bestScore"`
@@ -172,7 +186,9 @@ func GetAccountRecord(userID string) (AccountRecord, error) {
 	// A snake can starve on a score below 0, which is nobody's best.
 	err = DB.QueryRow(`SELECT `+tallyColumns+`,
 		MAX(0, COALESCE(MAX(me.score), 0)), COALESCE(MAX(me.length), 0)
-		FROM round_players me WHERE me.user_id = ?`, userID).
+		FROM round_players me JOIN rounds r ON r.id = me.round_id
+		WHERE me.user_id = ? AND NOT (r.kind = 'campaign' AND
+			(SELECT COUNT(*) FROM round_players WHERE round_id = r.id) = 1)`, userID).
 		Scan(&rec.Played, &rec.Won, &rec.Lost, &rec.Drawn, &rec.BestScore, &rec.LongestSnake)
 	if err != nil {
 		return AccountRecord{}, err

@@ -33,11 +33,15 @@ type roundPlayerRequest struct {
 }
 
 type roundRequest struct {
-	RoundID    string               `json:"roundId"`
-	StartedAt  time.Time            `json:"startedAt"`
-	Mode       string               `json:"mode"`
-	Speed      int                  `json:"speed"`
-	Kind       string               `json:"kind"`
+	RoundID   string    `json:"roundId"`
+	StartedAt time.Time `json:"startedAt"`
+	Mode      string    `json:"mode"`
+	Speed     int       `json:"speed"`
+	Kind      string    `json:"kind"`
+	// A campaign round's, and no other's.
+	Game  string `json:"game"`
+	Stars *int   `json:"stars"`
+
 	DurationMs *int64               `json:"durationMs"`
 	Players    []roundPlayerRequest `json:"players"`
 }
@@ -60,7 +64,16 @@ func (req roundRequest) toModel() (models.Round, string) {
 	}
 	kind, ok := models.ParseRoundKind(req.Kind)
 	if !ok {
-		return models.Round{}, "Invalid kind: must be public, bot or ranked"
+		return models.Round{}, "Invalid kind: must be public, bot, ranked or campaign"
+	}
+	stars := 0
+	if kind == models.RoundCampaign {
+		if !models.ValidGameID(req.Game) || req.Stars == nil || *req.Stars < 0 || *req.Stars > models.MaxStars {
+			return models.Round{}, "Invalid game or stars"
+		}
+		stars = *req.Stars
+	} else if req.Game != "" || req.Stars != nil {
+		return models.Round{}, "Only a campaign round has a game and stars"
 	}
 	if req.DurationMs == nil || *req.DurationMs < 0 {
 		return models.Round{}, "Invalid durationMs"
@@ -71,6 +84,7 @@ func (req roundRequest) toModel() (models.Round, string) {
 
 	round := models.Round{
 		ID: req.RoundID, StartedAt: req.StartedAt, Mode: mode, Speed: req.Speed, Kind: kind, DurationMs: *req.DurationMs,
+		Game: req.Game, Stars: stars,
 	}
 	accounts := map[string]bool{}
 	for _, p := range req.Players {
@@ -104,6 +118,9 @@ func (req roundRequest) toModel() (models.Round, string) {
 	}
 	if len(accounts) == 0 {
 		return models.Round{}, "Invalid players: no Account among them"
+	}
+	if kind == models.RoundCampaign && len(accounts) > 1 {
+		return models.Round{}, "Invalid players: a campaign round is one Account's"
 	}
 	return round, ""
 }

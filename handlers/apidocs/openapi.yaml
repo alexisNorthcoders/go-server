@@ -287,7 +287,9 @@ paths:
                 startedAt: { type: string, format: date-time }
                 mode: { type: string, enum: [timed, endless] }
                 speed: { type: integer, description: Ticks per second, example: 8 }
-                kind: { type: string, enum: [public, bot, ranked] }
+                kind: { type: string, enum: [public, bot, ranked, campaign] }
+                game: { type: string, description: "The campaign game's id: in a campaign round, and no other", example: doormat-1 }
+                stars: { type: integer, minimum: 0, maximum: 3, description: "Stars won: in a campaign round, and no other" }
                 durationMs: { type: integer, example: 42000 }
                 players:
                   type: array
@@ -347,7 +349,56 @@ paths:
                     earnedAt: { type: string, format: date-time, description: When the round that earned it ended; left out until then }
         '401': { description: Invalid or expired token }
         '500': { description: Failed to get achievements }
+  /campaign-progress:
+    get:
+      summary: The logged-in Account's best stars in each campaign game
+      security: [{ bearer: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/CampaignProgress' }
+        '401': { description: "Missing, invalid or expired token" }
+        '403': { description: A Guest's token }
+        '500': { description: Failed to get campaign progress }
+  /campaign-progress/claim:
+    post:
+      summary: Take over the first map's stars, won as a Guest
+      description: Never lowers a game's stars. What it adds is marked as claimed, and never paid for.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stars]
+              properties:
+                stars:
+                  type: object
+                  description: By game id, doormat-1 to doormat-6
+                  additionalProperties: { type: integer, minimum: 0, maximum: 3 }
+                  example: { doormat-1: 3 }
+      responses:
+        '200': { $ref: '#/components/responses/CampaignProgress' }
+        '400': { description: "Bad body, or a game that isn't on the first map" }
+        '401': { description: "Missing, invalid or expired token" }
+        '403': { description: A Guest's token }
+        '500': { description: Failed to claim stars }
 components:
+  responses:
+    CampaignProgress:
+      description: Games with at least one star, by id
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              games:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    game: { type: string, example: doormat-1 }
+                    stars: { type: integer, example: 3 }
+                    claimed: { type: integer, description: How many of the stars were claimed and not won, example: 0 }
   securitySchemes:
     bearer: { type: http, scheme: bearer }
   schemas:

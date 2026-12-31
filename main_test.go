@@ -153,12 +153,16 @@ func TestRoundRoutes(t *testing.T) {
 	mux := http.NewServeMux()
 	registerRoundRoutes(mux)
 	for request, status := range map[string]int{
-		"POST /rounds":       http.StatusUnauthorized,
-		"GET /rounds":        http.StatusMethodNotAllowed,
-		"GET /my-record":     http.StatusUnauthorized,
-		"POST /my-record":    http.StatusMethodNotAllowed,
-		"GET /achievements":  http.StatusOK,
-		"POST /achievements": http.StatusMethodNotAllowed,
+		"GET /campaign-progress":        http.StatusUnauthorized,
+		"POST /campaign-progress":       http.StatusMethodNotAllowed,
+		"POST /campaign-progress/claim": http.StatusUnauthorized,
+		"GET /campaign-progress/claim":  http.StatusMethodNotAllowed,
+		"POST /rounds":                  http.StatusUnauthorized,
+		"GET /rounds":                   http.StatusMethodNotAllowed,
+		"GET /my-record":                http.StatusUnauthorized,
+		"POST /my-record":               http.StatusMethodNotAllowed,
+		"GET /achievements":             http.StatusOK,
+		"POST /achievements":            http.StatusMethodNotAllowed,
 	} {
 		method, path, _ := strings.Cut(request, " ")
 		w := httptest.NewRecorder()
