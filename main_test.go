@@ -116,3 +116,35 @@ func TestAccountRoutes(t *testing.T) {
 	assert.Equal(t, 1, accounts())
 	assert.Equal(t, http.StatusUnauthorized, serve("POST", "/login", `{"username":"nobody","password":"b"}`).Code)
 }
+
+func TestBugReportRoutes(t *testing.T) {
+	wd, _ := os.Getwd()
+	assert.NoError(t, os.Chdir(t.TempDir()))
+	defer os.Chdir(wd)
+	assert.NoError(t, models.InitDB())
+	defer models.DB.Close()
+	mux := http.NewServeMux()
+	registerBugReportRoutes(mux)
+
+	serve := func(method, remote string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/bug-reports", strings.NewReader(`{"text":"It froze"}`))
+		r.RemoteAddr = remote
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+
+	assert.Equal(t, http.StatusCreated, serve("POST", "203.0.113.9:1234").Code)
+	assert.Equal(t, http.StatusForbidden, serve("GET", "203.0.113.9:1234").Code)
+	list := serve("GET", "127.0.0.1:1234")
+	assert.Equal(t, http.StatusOK, list.Code)
+	assert.Contains(t, list.Body.String(), "It froze")
+	assert.Equal(t, http.StatusMethodNotAllowed, serve("DELETE", "127.0.0.1:1234").Code)
+}
+
+func TestListenAddr(t *testing.T) {
+	t.Setenv("GO_SERVER_PORT", "")
+	assert.Equal(t, ":8080", listenAddr())
+	t.Setenv("GO_SERVER_PORT", "8180")
+	assert.Equal(t, ":8180", listenAddr())
+}

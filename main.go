@@ -27,6 +27,7 @@ func main() {
 	}
 
 	registerAccountRoutes(http.DefaultServeMux)
+	registerBugReportRoutes(http.DefaultServeMux)
 	http.HandleFunc("/anonymous", logRequest(handlers.AnonymousHandler, "/anonymous"))
 	http.HandleFunc("/logout", logRequest(handlers.LogoutHandler, "/logout"))
 	http.HandleFunc("/verify-token", logRequest(handlers.ValidateHandler, "/verify-token"))
@@ -55,8 +56,18 @@ func main() {
 		log.Println("Pi endpoints enabled")
 	}
 
-	log.Println("Server running on :8080")
-	http.ListenAndServe(":8080", nil)
+	addr := listenAddr()
+	log.Printf("Server running on %s", addr)
+	log.Fatal(http.ListenAndServe(addr, nil))
+}
+
+// listenAddr is :8080, or the port in GO_SERVER_PORT, for a second instance
+// next to a running one.
+func listenAddr() string {
+	if port := os.Getenv("GO_SERVER_PORT"); port != "" {
+		return ":" + port
+	}
+	return ":8080"
 }
 
 // registerAccountRoutes adds /register and /login. Both take only POST; the mux
@@ -64,6 +75,13 @@ func main() {
 func registerAccountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /register", logRequest(handlers.RegisterHandler, "/register"))
 	mux.HandleFunc("POST /login", logRequest(handlers.LoginHandler, "/login"))
+}
+
+// registerBugReportRoutes adds /bug-reports: anyone may send a report, and only
+// this machine may read them.
+func registerBugReportRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /bug-reports", logRequest(handlers.PostBugReportHandler, "/bug-reports"))
+	mux.HandleFunc("GET /bug-reports", logRequest(handlers.LocalOnly(handlers.BugReportsHandler), "/bug-reports"))
 }
 
 // registerPiRoutes adds the endpoints taken over from the Raspberry Pi's old

@@ -36,7 +36,7 @@ go mod tidy
 go run main.go
 ```
 
-Server will start at `http://localhost:8080`.
+Server will start at `http://localhost:8080`, or at the port in `GO_SERVER_PORT`.
 
 ---
 
@@ -205,6 +205,44 @@ Public. Returns each bot's record against humans, per mode. Bots and modes with 
     "endless": { "wins": 0, "losses": 2, "draws": 0 }
   }
 }
+```
+
+---
+
+### `POST /bug-reports`
+
+Stores a bug report from the game. Open to everyone; with a valid Account token the Account is stored too. A Guest, missing or expired token never refuses a report.
+
+```json
+{
+  "reportId": "3f0c9a52-7c1e-4f0a-9d6b-2b1f6f1f8a11",
+  "text": "The snake froze after eating",
+  "version": "70a881e",
+  "platform": "Linux",
+  "context": { "screen": "result", "fps": 61 },
+  "log": "the end of the client's log"
+}
+```
+
+- `text`: required, up to 2,000 characters.
+- `version`, `platform`: up to 100 characters each.
+- `context`: any JSON object, up to 4 KB.
+- `log`: up to 64 KB.
+- `reportId`: letters, digits and `-`, up to 64 characters. A report sent again under the same id is stored once, and the second one still succeeds.
+
+Only `text` is required.
+
+**Responses:** `201` stored, `400` a field breaks a rule (the body says which), `413` body over 256 KB, `429` more than 10 reports per hour from one client IP.
+
+---
+
+### `GET /bug-reports`
+
+Lists the newest reports, newest first: 50, or `?limit=` (1 to 200). Local only: the request must come straight from the machine itself, not through nginx.
+
+```bash
+curl -s localhost:8080/bug-reports | jq '.[] | {receivedAt, username, text, version, context}'
+curl -s 'localhost:8080/bug-reports?limit=1' | jq -r '.[0].log'
 ```
 
 ---

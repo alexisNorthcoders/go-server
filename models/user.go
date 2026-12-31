@@ -94,6 +94,9 @@ func InitDB() error {
 		return err
 	}
 
+	if err := createBugReportsTable(); err != nil {
+		return err
+	}
 	if err := createPiTables(); err != nil {
 		return err
 	}
