@@ -12,7 +12,20 @@ import (
 
 var hexColour = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
-var appearanceKeys = map[string]bool{"head": true, "body": true, "eyes": true}
+var colourKeys = map[string]bool{"head": true, "body": true, "eyes": true}
+
+// skinID is a snake skin's id. The client owns the list of skins, so any id
+// of this shape is stored, known or not.
+var skinID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// validAppearanceEntry says whether key and value can be stored: a hex colour
+// for head, body and eyes, a skin id for skin.
+func validAppearanceEntry(key, value string) bool {
+	if key == "skin" {
+		return skinID.MatchString(value)
+	}
+	return colourKeys[key] && hexColour.MatchString(value)
+}
 
 // AppearanceHandler serves GET and PUT /appearance for the authenticated user.
 func AppearanceHandler(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +56,7 @@ func AppearanceHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for k, v := range doc {
-			if !appearanceKeys[k] || !hexColour.MatchString(v) {
+			if !validAppearanceEntry(k, v) {
 				http.Error(w, "Invalid appearance", http.StatusBadRequest)
 				return
 			}
