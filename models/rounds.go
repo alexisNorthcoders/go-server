@@ -163,7 +163,7 @@ type AccountRecord struct {
 	Tally
 	BestScore    int `json:"bestScore"`
 	LongestSnake int `json:"longestSnake"`
-	// Bots is the rounds with each bot in them, by bot id.
+	// Bots is the rounds with each bot in them, by bot id. A round with the same bot in it twice counts once.
 	Bots map[string]Tally `json:"bots"`
 }
 
@@ -196,7 +196,8 @@ func GetAccountRecord(userID string) (AccountRecord, error) {
 
 	rows, err := DB.Query(`SELECT bot.bot_id, `+tallyColumns+`
 		FROM round_players me
-		JOIN round_players bot ON bot.round_id = me.round_id AND bot.bot_id IS NOT NULL
+		JOIN round_players bot ON bot.round_id = me.round_id AND bot.bot_id IS NOT NULL AND NOT EXISTS (
+			SELECT 1 FROM round_players twin WHERE twin.round_id = bot.round_id AND twin.bot_id = bot.bot_id AND twin.seat < bot.seat)
 		WHERE me.user_id = ? GROUP BY bot.bot_id`, userID)
 	if err != nil {
 		return AccountRecord{}, err
