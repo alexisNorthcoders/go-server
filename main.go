@@ -87,11 +87,13 @@ func registerBugReportRoutes(mux *http.ServeMux) {
 }
 
 // registerRoundRoutes adds /rounds, for the game server, and what an Account
-// gets from them: /my-record and /achievements.
+// gets from them: /my-record, /achievements and /campaign-progress.
 func registerRoundRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /rounds", logRequest(handlers.PostRoundHandler, "/rounds"))
 	mux.HandleFunc("GET /my-record", logRequest(handlers.MyRecordHandler, "/my-record"))
 	mux.HandleFunc("GET /achievements", logRequest(handlers.AchievementsHandler, "/achievements"))
+	mux.HandleFunc("GET /campaign-progress", logRequest(handlers.CampaignProgressHandler, "/campaign-progress"))
+	mux.HandleFunc("POST /campaign-progress/claim", logRequest(handlers.ClaimCampaignProgressHandler, "/campaign-progress/claim"))
 }
 
 // registerPiRoutes adds the endpoints taken over from the Raspberry Pi's old

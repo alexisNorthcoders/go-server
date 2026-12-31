@@ -103,6 +103,9 @@ func InitDB() error {
 	if err := createRoundsTables(); err != nil {
 		return err
 	}
+	if err := createCampaignTables(); err != nil {
+		return err
+	}
 	if err := createAchievementsTable(); err != nil {
 		return err
 	}

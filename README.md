@@ -264,7 +264,8 @@ Authorization: Bearer <BOT_RESULTS_SECRET>
 - `roundId`: up to 100 characters. A round sent twice is stored once, and the second report still succeeds.
 - `startedAt`: when play began, in RFC 3339.
 - `mode`: `timed` or `endless`. `speed`: ticks per second.
-- `kind`: `public`, `bot` (a private match against a bot) or `ranked`.
+- `kind`: `public`, `bot` (a private match against a bot), `ranked` or `campaign` (a campaign game, which may have one player in it, and never two Accounts).
+- `game` and `stars`: required in a `campaign` round, and refused in any other. `game` is a short slug, not checked against the campaign's games. `stars` is how many were won, 0 to 3.
 - `players`: 1 to 16. Each has an `accountId`, a `botId`, or neither for a Guest. At least one is an Account, and an Account is in a round only once.
 - `result`: `win`, `loss` or `draw`, from that player's side. `place`: 1 is the best.
 - `score` can be below 0 (a snake that starved). `length` is at least 1. `food` is how many pieces it ate.
@@ -292,7 +293,7 @@ What the logged-in Account has played, from the rounds the game server reported.
 }
 ```
 
-`bots` counts every round with that bot in it, whatever its kind; bots the Account never met are absent.
+`bots` counts every round with that bot in it, whatever its kind; bots the Account never met are absent. A campaign game played alone isn't in the record.
 
 **Responses:** `200`, `401` missing, invalid or expired token, `403` a Guest's token.
 
@@ -315,6 +316,38 @@ Every achievement, in the order to show them, with the logged-in Account's progr
 - The list is one table in code: `models/achievements.go`. An `id` never changes.
 
 **Responses:** `200`, `401` a token that is invalid or has expired.
+
+---
+
+### `GET /campaign-progress`
+
+The logged-in Account's best stars in each campaign game, by game id. Games it has no star in are absent. Which map is open is the client's to work out.
+
+```json
+{
+  "games": [
+    { "game": "doormat-1", "stars": 3, "claimed": 0 },
+    { "game": "doormat-2", "stars": 2, "claimed": 1 }
+  ]
+}
+```
+
+- `claimed` is how many of the stars were claimed (below) and not won in a round the game server reported. Nothing may ever pay for those.
+- Each star is stored once, the way it was first got: a claimed star stays claimed when it's won later.
+
+**Responses:** `200`, `401` missing, invalid or expired token, `403` a Guest's token.
+
+---
+
+### `POST /campaign-progress/claim`
+
+Gives the logged-in Account the stars its player won as a Guest, which only the game kept. They can't be checked, so they're for the first map alone (`doormat-1` to `doormat-6`), and marked as claimed. It never lowers a game's stars, and sending it again changes nothing.
+
+```json
+{ "stars": { "doormat-1": 3, "doormat-2": 1 } }
+```
+
+**Responses:** `200` with the progress as `GET /campaign-progress` gives it, `400` a bad body, more than 3 stars or a game that isn't on the first map (nothing is stored), `401` missing, invalid or expired token, `403` a Guest's token.
 
 ---
 
