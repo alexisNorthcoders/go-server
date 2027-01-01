@@ -266,10 +266,10 @@ Authorization: Bearer <BOT_RESULTS_SECRET>
 - `mode`: `timed` or `endless`. `speed`: ticks per second.
 - `kind`: `public`, `bot` (a private match against a bot), `ranked` or `campaign` (a campaign game, which may have one player in it, and never two Accounts).
 - `game` and `stars`: required in a `campaign` round, and refused in any other. `game` is a short slug, not checked against the campaign's games. `stars` is how many were won, 0 to 3.
-- `players`: 1 to 16. Each has an `accountId`, a `botId`, or neither for a Guest. At least one is an Account, and an Account is in a round only once.
+- `players`: 1 to 16. Each has an `accountId`, a `botId`, or neither for a Guest. At least one is an Account, and an Account is in a round only once. A bot may be in it more than once.
 - `result`: `win`, `loss` or `draw`, from that player's side. `place`: 1 is the best.
 - `score` can be below 0 (a snake that starved). `length` is at least 1. `food` is how many pieces it ate.
-- `death`: `self`, `body`, `head-on`, `starved` or `left`; left out when the snake was alive at the end.
+- `death`: `self`, `body`, `head-on`, `starved`, `wall` (a map's wall) or `left`; left out when the snake was alive at the end.
 
 **Responses:** `200` recorded, `400` bad body or an unknown Account, `401` wrong, missing or unconfigured secret.
 
@@ -293,7 +293,7 @@ What the logged-in Account has played, from the rounds the game server reported.
 }
 ```
 
-`bots` counts every round with that bot in it, whatever its kind; bots the Account never met are absent. A campaign game played alone isn't in the record.
+`bots` counts every round with that bot in it once, whatever its kind and however many of that bot played; bots the Account never met are absent. A campaign game played alone isn't in the record.
 
 **Responses:** `200`, `401` missing, invalid or expired token, `403` a Guest's token.
 

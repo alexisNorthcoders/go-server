@@ -122,6 +122,16 @@ func TestCampaignRoundCountsOnlyAgainstABot(t *testing.T) {
 	assert.Equal(t, models.Tally{Played: 1, Won: 1}, rec.Bots["dummy"])
 }
 
+func TestCampaignRoundWithTheSameBotTwice(t *testing.T) {
+	play, token := startCampaign(t)
+	play("night-shift", "larder-6", 2, aBot("rookie"), aBot("rookie"))
+	play("first-day", "doormat-6", 1, aBot("rookie"))
+	_, rec := myRecord(token)
+	assert.Equal(t, models.Tally{Played: 2, Won: 2}, rec.Tally)
+	assert.Equal(t, map[string]models.Tally{"rookie": {Played: 2, Won: 2}}, rec.Bots, "a round counts once, however many of the bot were in it")
+	assert.Equal(t, 5, rowCount(t, "round_players"))
+}
+
 func TestClaimNeverLowersAndMarksOnlyWhatItAdds(t *testing.T) {
 	play, token := startCampaign(t)
 	play("r1", "doormat-1", 2)
@@ -144,6 +154,7 @@ func TestBadClaimIsRefusedWhole(t *testing.T) {
 	_, token := startCampaign(t)
 	for name, body := range map[string]any{
 		"another map":   claimed(map[string]int{"doormat-1": 3, "larder-1": 3}),
+		"the third map": claimed(map[string]int{"wigglewells-1": 1}),
 		"no such game":  claimed(map[string]int{"doormat-7": 1}),
 		"four stars":    claimed(map[string]int{"doormat-1": 3, "doormat-2": 4}),
 		"stars below 0": claimed(map[string]int{"doormat-1": -1}),

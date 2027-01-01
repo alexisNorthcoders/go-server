@@ -18,7 +18,7 @@ const (
 
 // roundDeaths are the ways out of a round: the engine's causes of death, and
 // leaving it. Empty means alive at the end.
-var roundDeaths = map[string]bool{"": true, "self": true, "body": true, "head-on": true, "starved": true, "left": true}
+var roundDeaths = map[string]bool{"": true, "self": true, "body": true, "head-on": true, "starved": true, "wall": true, "left": true}
 
 type roundPlayerRequest struct {
 	// At most one of the two: a player with neither is a Guest.

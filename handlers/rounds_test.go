@@ -69,6 +69,21 @@ func rowCount(t *testing.T, table string) int {
 	return n
 }
 
+func TestRoundTakesEveryWayToDie(t *testing.T) {
+	freshDB(t)
+	t.Setenv("BOT_RESULTS_SECRET", botSecret)
+	id, _ := newAccount(t, "alice")
+	for death, status := range map[string]int{
+		"self": 200, "body": 200, "head-on": 200, "starved": 200, "wall": 200, "left": 200, "bored": 400,
+	} {
+		body := roundBody([]map[string]any{roundPlayer(map[string]any{"accountId": id, "place": 1, "death": death})}, map[string]any{"roundId": death})
+		assert.Equal(t, status, reportRound(body, botSecret).Code, death)
+	}
+	var stored int
+	assert.NoError(t, models.DB.QueryRow("SELECT COUNT(*) FROM round_players WHERE death = 'wall'").Scan(&stored))
+	assert.Equal(t, 1, stored)
+}
+
 func TestRoundIsStoredWithEverythingAndOnlyOnce(t *testing.T) {
 	freshDB(t)
 	t.Setenv("BOT_RESULTS_SECRET", botSecret)

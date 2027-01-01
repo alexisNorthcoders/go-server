@@ -414,7 +414,7 @@ components:
         score: { type: integer, description: Below 0 when the snake starved }
         length: { type: integer, minimum: 1 }
         food: { type: integer, minimum: 0 }
-        death: { type: string, enum: [self, body, head-on, starved, left], description: Left out when alive at the end }
+        death: { type: string, enum: [self, body, head-on, starved, wall, left], description: Left out when alive at the end }
     Tally:
       type: object
       properties:
